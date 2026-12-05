@@ -1,0 +1,12 @@
+# Dependencies & local runtime data
+node_modules/
+plugin/node_modules/
+.data/
+plugin/.data/
+config.json
+.env
+.env.*
+
+# OS / editor noise
+.DS_Store
+*.log
