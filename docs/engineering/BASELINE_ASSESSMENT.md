@@ -53,7 +53,7 @@
 | DEF-05 | Medium | `promoteBtn` sets `disabled = true` and `textContent = 'Sent'` optimistically *before* `await app.sendMessage(...)` resolves. | `plugin/src/app.ts:145-157` |
 | DEF-06 | Medium | `formatText()` uses naive regexes after partial HTML escaping (misses `'`); nested code blocks/inline code/bold can produce broken HTML; links/lists/headings are unsupported. | `plugin/src/app.ts:62-77` |
 | DEF-07 | Medium | `isChatModel()` relies on substring matching against `NON_CHAT_PATTERNS`, which can misclassify models and provides no capability metadata (context window, vision, tools, streaming). | `plugin/src/server.ts:15-25,103-106` |
-| DEF-08 | Medium | `btw_set_key` accepts any non-empty string (`z.string().min(1)`) without format validation, and `fs.writeFileSync(..., { mode: 0o600 })` does not tighten permissions if `config.json` already exists. | `plugin/src/server.ts:79-86,355` |
+| DEF-08 | Medium | `btw_set_key` accepts any non-empty string (`z.string().min(1)`) without format validation, `fs.writeFileSync(..., { mode: 0o600 })` does not tighten permissions on existing `config.json`, writes are non-atomic, symlinks are not rejected, and `getNvidiaApiKey()` silently swallows malformed JSON. | `plugin/src/server.ts:67-86,355` |
 | DEF-09 | Medium | `btw_workspace_snapshot` and `snapshot_context.py` perform no secret redaction on modified filenames or paths and provide no context preview/redaction pipeline before external transmission. | `plugin/src/server.ts:384-404`, `scripts/snapshot_context.py` |
 | DEF-10 | Low | `open_btw` tool description and UI strings hardcode "NVIDIA NIM" / "free NVIDIA endpoint", which will become inaccurate once OpenRouter and Hugging Face are added. | `plugin/src/server.ts:142,171`, `plugin/src/app.ts:123-124` |
 
@@ -61,9 +61,11 @@
 
 ## 4. Baseline Command Summary
 
+- `ls -la ~/.gemini/config/plugins/btw` → **PASS** (exit code `0`, symlink exists).
+- `ls -la ~/.gemini/antigravity/skills/btw` → **FAIL** (exit code `2`, `No such file or directory`).
 - `cd plugin && npm test` → **FAIL** (exit code `1`, `"Error: no test specified"`).
 - `cd plugin && node build.mjs` → **PASS** (exit code `0`, `Built dist/server.cjs and dist/app.html`, `git status -s` clean).
-- `python3 scripts/snapshot_context.py` → **PASS** (exit code `0`, valid JSON snapshot).
+- `python3 scripts/snapshot_context.py` -> **PASS** (exit code `0`, valid JSON snapshot).
 - Typecheck (`tsc`) → **BLOCKED** (`tsc` not installed; no `tsconfig.json`).
 - Antigravity live runtime QA → **NOT RUN** (deferred to Phase 5 runtime verification; no live host automation in Phase 0).
 
@@ -72,5 +74,6 @@
 ## 5. Unknowns
 
 1. Exact runtime behavior of `app.sendMessage()`, `app.getHostCapabilities()?.message`, and `app.onhostcontextchanged` inside the current Google Antigravity host build (cannot be verified by static inspection alone).
-2. Whether Antigravity passes `${PLUGIN_DATA}` consistently across `aux_pane` and `global` entrypoints, and what `process.cwd()` resolves to when `btw_workspace_snapshot` runs inside Antigravity.
-3. Identity of the "Kegel" provider mentioned in `BTW — Living Product & System Prompt` (remains unresolved pending user clarification).
+2. Whether `@modelcontextprotocol/ext-apps` (`v2.0.4`) and the Antigravity host propagate MCP `notifications/cancelled` when the iframe cancels an in-flight `app.callServerTool()` call, or whether an explicit `btw_cancel` tool is required.
+3. Whether Antigravity passes `${PLUGIN_DATA}` consistently across `aux_pane` and `global` entrypoints, and what `process.cwd()` resolves to when `btw_workspace_snapshot` runs inside Antigravity.
+4. Identity of the "Kegel" provider mentioned in `BTW — Living Product & System Prompt` (remains unresolved pending user clarification).

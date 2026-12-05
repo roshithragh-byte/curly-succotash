@@ -40,12 +40,34 @@ plugin/src/
 
 ---
 
-## 3. Provider Adapter Contract
+## 3. Provider Adapter Contract (REV-01)
 
-Every provider implements a uniform contract with explicit capability declarations (never inferred from model name strings):
+Every provider implements a uniform `ProviderAdapter` contract with explicit operations, normalized errors, provider-level capabilities, and model-level capabilities (never inferred from model name strings):
 
 ```typescript
 export type ProviderId = 'nvidia' | 'openrouter' | 'huggingface';
+
+export type NormalizedErrorCode =
+  | 'missing_api_key'
+  | 'invalid_api_key'
+  | 'invalid_configuration'
+  | 'rate_limited'
+  | 'timeout'
+  | 'cancelled'
+  | 'provider_unavailable'
+  | 'unsupported_capability'
+  | 'invalid_request'
+  | 'malformed_response'
+  | 'network_error'
+  | 'ssrf_blocked';
+
+export interface NormalizedError {
+  code: NormalizedErrorCode;
+  message: string; // Redacted, user-safe message without secrets or raw auth headers
+  provider: ProviderId;
+  httpStatus?: number;
+  retryable: boolean;
+}
 
 export interface ProviderCapabilities {
   streaming: boolean;
@@ -55,21 +77,25 @@ export interface ProviderCapabilities {
   supportsSystemRole: boolean;
 }
 
+export interface ModelCapabilities {
+  chat: boolean;
+  vision: boolean;
+  tools: boolean;
+  reasoning: boolean;
+  streaming: boolean;
+}
+
 export interface ModelInfo {
   id: string;
   provider: ProviderId;
   displayName?: string;
   contextLength?: number;
-  capabilities?: Partial<{
-    chat: boolean;
-    vision: boolean;
-    tools: boolean;
-    reasoning: boolean;
-  }>;
+  capabilities?: Partial<ModelCapabilities>;
   capabilitySource: 'provider_metadata' | 'fallback_catalog' | 'unknown';
 }
 
 export interface ChatRequest {
+  requestId: string;
   model: string;
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   temperature?: number;
@@ -85,6 +111,18 @@ export interface ChatResponse {
   usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number };
   latencyMs: number;
 }
+
+export interface ProviderAdapter {
+  readonly id: ProviderId;
+  readonly capabilities: ProviderCapabilities;
+  validateConfig(apiKey: string, baseUrl?: string): { valid: boolean; error?: NormalizedError };
+  listModels(apiKey?: string, signal?: AbortSignal): Promise<{
+    models: ModelInfo[];
+    live: boolean;
+    error?: NormalizedError;
+  }>;
+  chat(request: ChatRequest, apiKey: string): Promise<ChatResponse>;
+}
 ```
 
 ### Provider-Specific Notes
@@ -94,7 +132,31 @@ export interface ChatResponse {
 
 ---
 
-## 4. Context, Session & Request Boundaries
+## 4. End-to-End Cancellation Architecture (REV-02)
+
+Cancellation spans four layers, with explicit handling of host/SDK uncertainties:
+
+1. **UI Layer (`app.ts`):** Tracks an active `requestId` (UUID/monotonic ID) and local `AbortController` when a request is in flight. Clicking **Cancel** aborts the UI wait state immediately, prevents duplicate submissions, and signals cancellation to the server.
+2. **MCP Request Lifecycle (Host/SDK Uncertainty):** It is currently **unverified** whether `@modelcontextprotocol/ext-apps` (`v2.0.4`) and the Google Antigravity host propagate `notifications/cancelled` when the iframe aborts or cancels `app.callServerTool()`. Do not assume host propagation.
+   - **Primary mechanism:** Honor MCP server-handler `extra.signal` (from `@modelcontextprotocol/sdk`) if the host sends `notifications/cancelled`.
+   - **Explicit fallback:** Expose an app-only `btw_cancel` tool (`{ requestId }`) that aborts the server's active `AbortController` for `requestId` regardless of host notification support.
+3. **Server Orchestration (`server.ts`):** Maintains an in-memory `Map<string, AbortController>` keyed by `requestId`, combining `AbortSignal.any([timeoutSignal, mcpExtraSignal, manualCancelSignal])` (with cleanup in `finally`).
+4. **Provider Fetch (`providers/*.ts`):** Passes the combined `AbortSignal` to `fetch(..., { signal })` and maps `AbortError` to `NormalizedError` (`code: 'cancelled'` for user abort, `'timeout'` for deadline expiry).
+
+---
+
+## 5. Credential Persistence Safeguards (REV-04)
+
+`config/credentials.ts` enforces fail-closed local storage for `${dataDir}/config.json`:
+
+1. **Symlink Rejection:** Before reading or writing, check `lstatSync` on `dataDir` and `config.json` (and open with `O_NOFOLLOW` where supported); reject if either is a symbolic link.
+2. **Atomic Writes:** Create a temporary file in `dataDir` exclusively (`O_CREAT | O_EXCL | O_WRONLY` with `mode: 0o600`, e.g., `config.json.tmp.<pid>.<random>`), flush/close, and atomically `renameSync` over `config.json`. Clean up temp files on error.
+3. **Existing-File Permissions:** Verify `statSync(configPath).mode & 0o777 === 0o600` on read/write; enforce `chmodSync(configPath, 0o600)` on write and fail closed (or refuse world/group-readable files) if permissions cannot be secured.
+4. **Malformed Configuration:** Parse `config.json` strictly; if corrupted or non-object JSON, fail closed with a normalized `invalid_configuration` error without crashing the MCP server or overwriting the file silently.
+
+---
+
+## 6. Context, Session & Request Boundaries
 
 - **Session:** Ephemeral by default; capped at a documented turn limit (e.g., 20 turns / 32 KB) with oldest-turn eviction before transmission.
 - **Request:** Bounded by `AbortController` timeout (e.g., 60s default for chat, 5–10s for model discovery) and user-triggered cancellation.

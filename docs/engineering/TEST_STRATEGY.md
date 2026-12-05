@@ -18,9 +18,9 @@
 
 | Layer | Scope | Target |
 | --- | --- | --- |
-| **Unit Tests** | Credential storage/redaction, SSRF URL policy, Markdown renderer, context redaction/budgeting, path validation, session history bounding. | `plugin/test/unit/` |
+| **Unit Tests** | Credential storage (atomic writes, `0o600`, symlink rejection, malformed JSON) & redaction, SSRF URL policy, Markdown renderer, context redaction/budgeting, path validation, session history bounding. | `plugin/test/unit/` |
 | **Provider Contract Tests** | Mocked `fetch()` tests verifying `nvidia`, `openrouter`, and `huggingface` adapters for success, HTTP 4xx/5xx, 429 rate limits, malformed JSON, timeouts, and `AbortSignal` cancellation. | `plugin/test/providers/` |
-| **MCP Server Integration Tests** | Direct tool handler / MCP protocol tests for `open_btw`, `btw_list_models`, `btw_ask`, `btw_set_key`, `btw_workspace_snapshot`, verifying `visibility: ['app']` metadata and normalized errors. | `plugin/test/integration/` |
+| **MCP Server Integration Tests** | Direct tool handler / MCP protocol tests for `open_btw`, `btw_list_models`, `btw_ask`, `btw_cancel`, `btw_set_key`, `btw_workspace_snapshot`, verifying `visibility: ['app']` isolation and normalized errors. | `plugin/test/integration/` |
 | **UI & Promotion Contract Tests** | DOM/state tests for `app.ts` (XSS payloads, optimistic vs confirmed `Send to main chat`, retry/cancel state, preset selection). | `plugin/test/ui/` |
 | **Opt-in Live Smoke Tests** | Manual/env-gated (`BTW_LIVE_TESTS=1`) smoke checks against real NVIDIA NIM, OpenRouter, and Hugging Face endpoints. Never run in default `npm test`. | `plugin/test/smoke/` |
 | **Antigravity Runtime QA (Phase 5)** | Live verification in Google Antigravity (`aux_pane` & `global`), confirming isolation, theme/style variables, promotion, and failure modes. | `docs/engineering/QA_RUNTIME_REPORT.md` |

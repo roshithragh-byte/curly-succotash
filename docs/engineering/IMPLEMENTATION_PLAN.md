@@ -8,19 +8,32 @@
 
 ## Sequential Phase Roadmap
 
-### Phase 1 — Reliability, Security, and Test Foundation
+### Phase 1 — Reliability, Security, and Test Foundation (REV-05)
 - **Dependencies:** Phase 0 acceptance.
-- **Tasks:**
-  1. Add `tsconfig.json`, `typecheck` script, and Node test runner (`node --test` or equivalent lightweight harness) replacing the failing `npm test` placeholder.
-  2. Write baseline unit/integration tests for `btw_list_models`, `btw_ask`, `btw_set_key`, `btw_workspace_snapshot`, and `open_btw` using mocked `fetch()`.
-  3. Add bounded `AbortController` timeouts and cancellation support to `btw_ask`.
-  4. Bound `history` turn count and payload byte size on both UI and server.
-  5. Harden credential persistence (`chmodSync(0o600)`, non-empty/format validation, secret redaction in errors/logs).
-  6. Replace `formatText()` regexes with a safe, strict Markdown renderer (no raw HTML, safe links).
-  7. Fix `Send to main chat` promotion button to confirm `await app.sendMessage()` before showing `Sent`.
-- **Impacted Areas:** `plugin/package.json`, `plugin/src/server.ts`, `plugin/src/app.ts`, new `plugin/src/ui/markdown.ts`, `plugin/src/config/`, `plugin/test/`.
+- **Sub-phases:**
+  - **P1-A — Test & Typecheck Foundation:**
+    1. Add `tsconfig.json` (`strict: true`, `noEmit: true`) and `typecheck` script.
+    2. Replace the failing `npm test` placeholder with a deterministic `node --test` suite.
+    3. Write baseline unit/integration tests for `open_btw`, `btw_list_models`, `btw_ask`, `btw_set_key`, and `btw_workspace_snapshot` using mocked `fetch()`, verifying `visibility: ['app']` isolation.
+  - **P1-B — Request Reliability:**
+    1. Add bounded `AbortController` timeouts to `btw_ask` and `btw_list_models`.
+    2. Implement end-to-end cancellation across UI, server `requestId` registry (`extra.signal` + explicit `btw_cancel` fallback), and provider `fetch(signal)`.
+    3. Bound `history` turn count and payload byte size on both UI and server.
+    4. Normalize provider/network errors without leaking secrets or raw auth headers.
+  - **P1-C — Credential & Rendering Security:**
+    1. Harden `config.json` persistence: reject symlinks (`lstatSync` / `O_NOFOLLOW`), write atomically via temp file + `renameSync`, enforce `0o600` on existing files (`chmodSync` + `statSync`), and fail closed on malformed JSON.
+    2. Validate API key format/non-empty input and redact secret patterns in logs and normalized errors.
+    3. Replace `formatText()` regexes with a safe, strict Markdown renderer (no raw HTML, `http:`/`https:` link allowlist, `rel="noopener noreferrer"`).
+  - **P1-D — UI State Correctness:**
+    1. Fix `Send to main chat` promotion button to show `Sending...` while pending, `Sent` only after `await app.sendMessage()` resolves, and restore/surface errors on rejection.
+    2. Add clean loading, timeout, error, and cancel state transitions so `isSending` and composer controls never get stuck.
+- **Impacted Areas:** `plugin/package.json`, `plugin/tsconfig.json`, `plugin/src/server.ts`, `plugin/src/app.ts`, new `plugin/src/ui/markdown.ts`, `plugin/src/config/`, `plugin/test/`.
 - **Risks & Rollback:** Changing `app.ts` rendering or `server.ts` validation could break host iframe compatibility; mitigate via `node build.mjs` + contract tests. Rollback is a clean revert of `plugin/src/` and `plugin/dist/` commits.
-- **Estimated Effort:** 1–2 focused sessions.
+- **Estimated Effort (by sub-phase):**
+  - `P1-A` (Test & Typecheck Foundation): 0.5–1 session.
+  - `P1-B` (Request Reliability & Cancellation): 0.5–1 session.
+  - `P1-C` (Credential & Rendering Security): 0.5–1 session.
+  - `P1-D` (UI State Correctness): 0.25–0.5 session.
 
 ### Phase 2 — Context Intelligence and Privacy Controls
 - **Dependencies:** Phase 1 gate passed and approved.

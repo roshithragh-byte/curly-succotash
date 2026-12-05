@@ -11,7 +11,8 @@
 | Check | Command | Exit Status | Status | Output Summary |
 | --- | --- | --- | --- | --- |
 | Git identity & tree | `git remote -v && git status -sb && git log -n 10 --oneline --decorate` | `0` | **PASS** | `origin` = `https://github.com/roshithragh-byte/curly-succotash.git`; branch `main`; HEAD `11bd002`; working tree clean. |
-| Antigravity symlink check | `ls -la ~/.gemini/antigravity/skills/btw ~/.gemini/config/plugins/btw` | `0` (with `|| true`) | **PASS** (partial) | Plugin symlink `~/.gemini/config/plugins/btw -> .../btw/plugin` exists. Skill symlink `~/.gemini/antigravity/skills/btw` not present. |
+| Antigravity plugin symlink | `ls -la ~/.gemini/config/plugins/btw` | `0` | **PASS** | Symlink `~/.gemini/config/plugins/btw -> .../btw/plugin` exists. |
+| Antigravity skill symlink | `ls -la ~/.gemini/antigravity/skills/btw` | `2` | **FAIL** | `No such file or directory`; skill symlink not configured in Antigravity skills dir. |
 | Package versions | `node -e "..."` in `plugin/` | `0` | **PASS** | `@modelcontextprotocol/sdk` `1.32.2`, `@modelcontextprotocol/ext-apps` `2.0.4`, `zod` `4.6.7`, `esbuild` `0.28.2`. |
 | Typecheck (`tsc`) | `cd plugin && npx --no-install tsc --version` | Non-zero (`tsc` missing) | **BLOCKED** | `tsc: not installed`; no `tsconfig.json` or `typecheck` script in `plugin/package.json`. |
 | Test suite | `cd plugin && npm test` | `1` | **FAIL** | `Error: no test specified` (placeholder script in `plugin/package.json`). |
