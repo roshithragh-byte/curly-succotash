@@ -53,10 +53,10 @@ export function isExcludedCredentialPath(relPath: string): boolean {
   return false;
 }
 
-export function resolveSafeWorkspaceFile(
+function resolveSafeWorkspaceFileInternal(
   workspaceRoot: string,
   requestedPath: string
-): { absPath: string; relPath: string } {
+): { absPath: string; relPath: string; stat: fs.Stats } {
   const trimmed = requestedPath.trim();
   if (!trimmed || trimmed.includes('\0')) {
     throw new PathSafetyError('invalid_path', 'File path must be a non-empty relative path.');
@@ -104,12 +104,25 @@ export function resolveSafeWorkspaceFile(
     );
   }
 
-  const stat = fs.statSync(realTarget);
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(realTarget);
+  } catch {
+    throw new PathSafetyError('unsafe_file', `File "${realRel}" does not exist or is unreadable.`);
+  }
   if (!stat.isFile()) {
     throw new PathSafetyError('unsafe_file', `Target "${realRel}" is not a regular file.`);
   }
 
-  return { absPath: realTarget, relPath: realRel.replace(/\\/g, '/') };
+  return { absPath: realTarget, relPath: realRel.replace(/\\/g, '/'), stat };
+}
+
+export function resolveSafeWorkspaceFile(
+  workspaceRoot: string,
+  requestedPath: string
+): { absPath: string; relPath: string } {
+  const { absPath, relPath } = resolveSafeWorkspaceFileInternal(workspaceRoot, requestedPath);
+  return { absPath, relPath };
 }
 
 export const MAX_EXCERPT_FILE_BYTES = 16 * 1024;
@@ -120,16 +133,45 @@ export function readSafeFileExcerpt(
   requestedPath: string,
   options: { startLine?: number; endLine?: number; maxBytes?: number } = {}
 ): ContextItem {
-  const { absPath, relPath } = resolveSafeWorkspaceFile(workspaceRoot, requestedPath);
-  const maxBytes = Math.min(options.maxBytes ?? MAX_EXCERPT_FILE_BYTES, MAX_EXCERPT_FILE_BYTES);
+  const { absPath, relPath, stat: preStat } = resolveSafeWorkspaceFileInternal(
+    workspaceRoot,
+    requestedPath
+  );
+  const requestedMax = options.maxBytes ?? MAX_EXCERPT_FILE_BYTES;
+  const maxBytes = Number.isFinite(requestedMax)
+    ? Math.max(1, Math.min(Math.floor(requestedMax), MAX_EXCERPT_FILE_BYTES))
+    : MAX_EXCERPT_FILE_BYTES;
 
-  const stat = fs.statSync(absPath);
-  const readLen = Math.min(stat.size, maxBytes + 1);
-  const buf = Buffer.alloc(readLen);
-  const fd = fs.openSync(absPath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+  const targetLen = maxBytes + 1;
+  const buf = Buffer.alloc(targetLen);
+  const openFlags =
+    fs.constants.O_RDONLY |
+    (fs.constants.O_NOFOLLOW ?? 0) |
+    (fs.constants.O_NONBLOCK ?? 0);
+
+  let fd: number;
+  try {
+    fd = fs.openSync(absPath, openFlags);
+  } catch {
+    throw new PathSafetyError('unsafe_file', `Unable to open file "${relPath}" safely.`);
+  }
+
   let bytesRead = 0;
   try {
-    bytesRead = fs.readSync(fd, buf, 0, readLen, 0);
+    const fdStat = fs.fstatSync(fd);
+    if (!fdStat.isFile()) {
+      throw new PathSafetyError('unsafe_file', `Target "${relPath}" is not a regular file.`);
+    }
+    if (fdStat.dev !== preStat.dev || fdStat.ino !== preStat.ino) {
+      throw new PathSafetyError('unsafe_file', `Target "${relPath}" changed while opening.`);
+    }
+
+    // Bounded loop read: handles growth, shrinkage, zero-byte files, and partial reads
+    while (bytesRead < targetLen) {
+      const n = fs.readSync(fd, buf, bytesRead, targetLen - bytesRead, bytesRead);
+      if (n <= 0) break;
+      bytesRead += n;
+    }
   } finally {
     fs.closeSync(fd);
   }

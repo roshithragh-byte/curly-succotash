@@ -232,6 +232,22 @@ After restarting `btw_btw` in Antigravity MCP Servers settings (and opening BTW 
 - **Project Intelligence status:** **Phase 1 Project Intelligence is NOT IMPLEMENTED** in this product snapshot (no permanent hooks, canonical repo ID, or Active/Pinned UI selector).
 - **Required follow-up on `evidence/axiom-project-intelligence` (not edited here; branch switching prohibited):** Update `AXIOM_PROJECT_INTELLIGENCE_EVIDENCE.md` in a future addendum to clarify (a) `open_btw.json` description reflects the provider-neutral update (`21:48:44`) rather than pre-rename text, (b) `"verbatim"` → whitespace-normalized content-equivalent, (c) `server.ts:189` → `buildChatMessages()` / `server.ts:193`, (d) C4 now has a dedicated regression test (`57` tests total), (e) `diff_output.txt` is absent, and (f) pin verification logs to the published product commit SHA once committed.
 
+---
+
+## 15. Local Corrective Batch Reconciliation Addendum (2026-12-29)
+
+*Historical sections §1–§14 above remain intact as dated records. In particular, §1–§13 reflect earlier snapshots (`42/42` → `52/52`) and the published `publication/axiom-v1` baseline (`e4e6fbb39e45ebc9202aa6ef432faa13b2ce839d`) passed `57/57` tests (addendum published on `origin/evidence/axiom-project-intelligence` @ `eb399cd3…`, which is **not** modified in place).*
+
+- **Subsequent local uncommitted corrective batch (locally rebuilt into `plugin/dist/` reproducibly; NOT committed or commit-pinned):**
+  - **P1-01:** Credential-path filtering in `collectWorkspaceSnapshot().modified_files` (`plugin/src/context/snapshot.ts`, `plugin/test/unit/context.test.ts`).
+  - **P1-02:** Explicit workspace-root provenance model & resolver (`plugin/src/context/provenance.ts`, `snapshot.ts`, `server.ts`, `plugin/test/unit/provenance.test.ts`). Does **not** implement Project Intelligence `PRJ` Phase 1.
+  - **P2-01:** Centralized `<untrusted_context>` delimiter escaping (`plugin/src/context/budget.ts`, `plugin/test/unit/trust-boundary.test.ts`).
+  - **P2-02 + Task A:** `O_NONBLOCK` + `fstatSync(fd)` + bounded reads (`plugin/src/context/path-safety.ts`, `plugin/src/config/credentials.ts`) and `16 KiB` / `16 KiB + 1` boundary verification (`plugin/test/unit/file-read-hardening.test.ts`).
+  - **Task B:** Provider-by-provider external-transmission disclosure (`plugin/src/ui/state.ts`, `plugin/src/app.ts`, `README.md`, `plugin/test/unit/external-transmission.test.ts`).
+- **Latest local verification (uncommitted working tree, locally generated evidence — NOT commit-pinned):** **`72/72` pass** against rebuilt `dist/`, `tsc --noEmit` exit `0`, `git diff --check` exit `0`. Two consecutive clean builds produced byte-for-byte identical outputs (`server.cjs` `9683603be1fc5b1734ce4657f14118ef21aba7aad7be3be29d467bafa00e2df8` / `1429781` B, `app.html` `228aed38ef5aef70d2a8ef39deb1b60ece42077202a48197bb8771a52efe39d4` / `787755` B), distinct from the previously published baseline distribution on `e4e6fbb3…` (`server.cjs` `c3425659…` / `1425403` B, `app.html` `7c0e9571…` / `787127` B).
+- **Full acceptance-criteria reconciliation matrix:** See [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md) (`Acceptance Criteria Reconciliation Addendum (2026-12-29)`).
+- **Still pending / unverified:** commit/publication and commit-pinned re-verification of the corrective batch, GitHub-hosted CI (not yet verified), live `aux_pane` visual QA (`UNVERIFIED`), OpenRouter live inference (`UNVERIFIED`), Hugging Face (`EXTERNALLY BLOCKED`), Phase 0 Tests C/E/F (`UNVERIFIED`), Project Intelligence `PRJ` Phase 1 (`NOT IMPLEMENTED`), and remaining deferred informational / TOCTOU / consent-gate limitations.
+
 
 
 

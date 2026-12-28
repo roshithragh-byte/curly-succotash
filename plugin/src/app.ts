@@ -13,6 +13,7 @@ import { renderSafeMarkdown } from './ui/markdown.ts';
 import {
   ANSWER_LENGTHS,
   createBtwUiController,
+  formatExternalTransmissionNotice,
   PROMPT_PRESETS,
   type AnswerLength,
   type ModelInfo,
@@ -556,8 +557,13 @@ function renderContextBar(): void {
     pre.textContent = preview.formattedText;
     el.contextPreview.appendChild(pre);
 
-    const matchWord = preview.redactedCount === 1 ? 'match' : 'matches';
-    el.externalNotice.innerHTML = `${ICONS.shieldAlert(13)}<span>Best-effort pattern-based redaction applied (${preview.redactedCount} ${matchWord}). Review the redacted preview before sending. Some secret formats may not be detected.</span>`;
+    el.externalNotice.innerHTML = ICONS.shieldAlert(13);
+    const noticeSpan = document.createElement('span');
+    noticeSpan.textContent = formatExternalTransmissionNotice(
+      controller.state.provider,
+      preview.redactedCount
+    );
+    el.externalNotice.appendChild(noticeSpan);
     el.externalNotice.classList.remove('hidden');
   } else {
     el.externalNotice.textContent = '';

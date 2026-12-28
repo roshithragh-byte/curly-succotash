@@ -36746,12 +36746,46 @@ function readConfigObject(dataDir, configPath) {
       "config.json has insecure permissions; expected 0600."
     );
   }
-  const openFlags = import_node_fs.default.constants.O_RDONLY | (import_node_fs.default.constants.O_NOFOLLOW ?? 0);
+  const MAX_CONFIG_BYTES = 64 * 1024;
+  const openFlags = import_node_fs.default.constants.O_RDONLY | (import_node_fs.default.constants.O_NOFOLLOW ?? 0) | (import_node_fs.default.constants.O_NONBLOCK ?? 0);
   let fd = null;
   let raw = "";
   try {
     fd = import_node_fs.default.openSync(configPath, openFlags);
-    raw = import_node_fs.default.readFileSync(fd, "utf8");
+    const fdStat = import_node_fs.default.fstatSync(fd);
+    if (!fdStat.isFile()) {
+      throw new CredentialConfigError(
+        "invalid_configuration",
+        "config.json must be a regular file."
+      );
+    }
+    if (fdStat.dev !== fileStat.dev || fdStat.ino !== fileStat.ino) {
+      throw new CredentialConfigError(
+        "invalid_configuration",
+        "config.json changed while opening."
+      );
+    }
+    if ((fdStat.mode & 63) !== 0) {
+      throw new CredentialConfigError(
+        "invalid_configuration",
+        "config.json has insecure permissions; expected 0600."
+      );
+    }
+    const targetLen = MAX_CONFIG_BYTES + 1;
+    const buf = Buffer.alloc(targetLen);
+    let total = 0;
+    while (total < targetLen) {
+      const n = import_node_fs.default.readSync(fd, buf, total, targetLen - total, total);
+      if (n <= 0) break;
+      total += n;
+    }
+    if (total > MAX_CONFIG_BYTES) {
+      throw new CredentialConfigError(
+        "invalid_configuration",
+        "config.json exceeds maximum allowed size."
+      );
+    }
+    raw = buf.subarray(0, total).toString("utf8");
   } catch (err) {
     if (err instanceof CredentialConfigError) throw err;
     throw new CredentialConfigError(
@@ -37037,6 +37071,11 @@ function redactSecrets(input2) {
 var TRUNCATION_MARKER = "\n[TRUNCATED: context budget reached]";
 var utf8Encoder = new TextEncoder();
 var utf8Decoder = new TextDecoder();
+var UNTRUSTED_CONTEXT_TAG_PREFIX = /<(?=\s*\/?\s*untrusted_context\b)/gi;
+function escapeUntrustedContextDelimiters(input2) {
+  if (!input2) return input2;
+  return input2.replace(UNTRUSTED_CONTEXT_TAG_PREFIX, "&lt;");
+}
 function utf8ByteLength(str) {
   return utf8Encoder.encode(str).length;
 }
@@ -37060,11 +37099,13 @@ function assembleContextBudget(items, maxBytes = MAX_CONTEXT_BYTES) {
   for (const item of selected) {
     const cleaned = stripControlChars(item.content.trim());
     const { text: redacted, redactedCount } = redactSecretsWithReport(cleaned);
+    const safeBody = escapeUntrustedContextDelimiters(redacted);
     totalRedacted += redactedCount + (item.redactedCount ?? 0);
-    const header = `[Source: ${stripControlChars(item.label)} | Type: ${item.type}]
+    const safeLabel = escapeUntrustedContextDelimiters(stripControlChars(item.label));
+    const header = `[Source: ${safeLabel} | Type: ${item.type}]
 `;
     const separator = chunks.length > 0 ? "\n\n" : "";
-    const fullBlock = `${separator}${header}${redacted}`;
+    const fullBlock = `${separator}${header}${safeBody}`;
     const fullBytes = utf8ByteLength(fullBlock);
     if (usedBytes + fullBytes <= maxBytes) {
       chunks.push(fullBlock);
@@ -37084,7 +37125,7 @@ function assembleContextBudget(items, maxBytes = MAX_CONTEXT_BYTES) {
     const overhead = utf8ByteLength(`${separator}${header}`) + markerBytes;
     const remainingForBody = maxBytes - usedBytes - overhead;
     if (remainingForBody > 0) {
-      const partialBody = truncateUtf8(redacted, remainingForBody);
+      const partialBody = truncateUtf8(safeBody, remainingForBody);
       const partialBlock = `${separator}${header}${partialBody}${TRUNCATION_MARKER}`;
       const partialBytes = utf8ByteLength(partialBlock);
       chunks.push(partialBlock);
@@ -37148,7 +37189,7 @@ function isExcludedCredentialPath(relPath) {
   if (normalized.includes("/.ssh/") || normalized.startsWith(".ssh/")) return true;
   return false;
 }
-function resolveSafeWorkspaceFile(workspaceRoot, requestedPath) {
+function resolveSafeWorkspaceFileInternal(workspaceRoot, requestedPath) {
   const trimmed = requestedPath.trim();
   if (!trimmed || trimmed.includes("\0")) {
     throw new PathSafetyError("invalid_path", "File path must be a non-empty relative path.");
@@ -37189,24 +37230,49 @@ function resolveSafeWorkspaceFile(workspaceRoot, requestedPath) {
       `Access to credential/key file "${realRel}" is denied.`
     );
   }
-  const stat = import_node_fs2.default.statSync(realTarget);
+  let stat;
+  try {
+    stat = import_node_fs2.default.statSync(realTarget);
+  } catch {
+    throw new PathSafetyError("unsafe_file", `File "${realRel}" does not exist or is unreadable.`);
+  }
   if (!stat.isFile()) {
     throw new PathSafetyError("unsafe_file", `Target "${realRel}" is not a regular file.`);
   }
-  return { absPath: realTarget, relPath: realRel.replace(/\\/g, "/") };
+  return { absPath: realTarget, relPath: realRel.replace(/\\/g, "/"), stat };
 }
 var MAX_EXCERPT_FILE_BYTES = 16 * 1024;
 var MAX_EXCERPT_LINES = 200;
 function readSafeFileExcerpt(workspaceRoot, requestedPath, options = {}) {
-  const { absPath, relPath } = resolveSafeWorkspaceFile(workspaceRoot, requestedPath);
-  const maxBytes = Math.min(options.maxBytes ?? MAX_EXCERPT_FILE_BYTES, MAX_EXCERPT_FILE_BYTES);
-  const stat = import_node_fs2.default.statSync(absPath);
-  const readLen = Math.min(stat.size, maxBytes + 1);
-  const buf = Buffer.alloc(readLen);
-  const fd = import_node_fs2.default.openSync(absPath, import_node_fs2.default.constants.O_RDONLY | (import_node_fs2.default.constants.O_NOFOLLOW ?? 0));
+  const { absPath, relPath, stat: preStat } = resolveSafeWorkspaceFileInternal(
+    workspaceRoot,
+    requestedPath
+  );
+  const requestedMax = options.maxBytes ?? MAX_EXCERPT_FILE_BYTES;
+  const maxBytes = Number.isFinite(requestedMax) ? Math.max(1, Math.min(Math.floor(requestedMax), MAX_EXCERPT_FILE_BYTES)) : MAX_EXCERPT_FILE_BYTES;
+  const targetLen = maxBytes + 1;
+  const buf = Buffer.alloc(targetLen);
+  const openFlags = import_node_fs2.default.constants.O_RDONLY | (import_node_fs2.default.constants.O_NOFOLLOW ?? 0) | (import_node_fs2.default.constants.O_NONBLOCK ?? 0);
+  let fd;
+  try {
+    fd = import_node_fs2.default.openSync(absPath, openFlags);
+  } catch {
+    throw new PathSafetyError("unsafe_file", `Unable to open file "${relPath}" safely.`);
+  }
   let bytesRead = 0;
   try {
-    bytesRead = import_node_fs2.default.readSync(fd, buf, 0, readLen, 0);
+    const fdStat = import_node_fs2.default.fstatSync(fd);
+    if (!fdStat.isFile()) {
+      throw new PathSafetyError("unsafe_file", `Target "${relPath}" is not a regular file.`);
+    }
+    if (fdStat.dev !== preStat.dev || fdStat.ino !== preStat.ino) {
+      throw new PathSafetyError("unsafe_file", `Target "${relPath}" changed while opening.`);
+    }
+    while (bytesRead < targetLen) {
+      const n = import_node_fs2.default.readSync(fd, buf, bytesRead, targetLen - bytesRead, bytesRead);
+      if (n <= 0) break;
+      bytesRead += n;
+    }
   } finally {
     import_node_fs2.default.closeSync(fd);
   }
@@ -37240,7 +37306,49 @@ function readSafeFileExcerpt(workspaceRoot, requestedPath, options = {}) {
 
 // src/context/snapshot.ts
 var import_node_fs3 = __toESM(require("node:fs"), 1);
-async function collectWorkspaceSnapshot(cwd, runReadOnlyCmd) {
+
+// src/context/provenance.ts
+var VALID_PROVENANCE_VALUES = /* @__PURE__ */ new Set([
+  "host-provided",
+  "hook-observed",
+  "user-selected",
+  "inferred",
+  "unknown"
+]);
+var DEFAULT_HOOK_MAX_AGE_MS = 5 * 60 * 1e3;
+function normalizeProvenance(raw) {
+  if (typeof raw === "string" && VALID_PROVENANCE_VALUES.has(raw)) {
+    return raw;
+  }
+  return "unknown";
+}
+function isHostVerifiedProvenance(provenance, validatedHost) {
+  return provenance === "host-provided" && validatedHost === true;
+}
+
+// src/context/snapshot.ts
+function unquoteGitPath(raw) {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
+}
+function isExcludedGitStatusLine(line) {
+  const statusMatch = line.match(/^([ MADRCUT?!]{1,2})\s+(.+)$/);
+  const pathPart = (statusMatch ? statusMatch[2] : line).trim();
+  if (!pathPart) return false;
+  const renameIdx = pathPart.lastIndexOf(" -> ");
+  if (renameIdx >= 0) {
+    const oldPath = unquoteGitPath(pathPart.slice(0, renameIdx));
+    const newPath = unquoteGitPath(pathPart.slice(renameIdx + 4));
+    return isExcludedCredentialPath(oldPath) || isExcludedCredentialPath(newPath);
+  }
+  return isExcludedCredentialPath(unquoteGitPath(pathPart));
+}
+async function collectWorkspaceSnapshot(cwd, runReadOnlyCmd, options = {}) {
+  const cwdProvenance = normalizeProvenance(options.rootProvenance);
+  const cwdHostVerified = isHostVerifiedProvenance(cwdProvenance, options.rootHostVerified);
   const branch = await runReadOnlyCmd("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
   const dirty = await runReadOnlyCmd("git", ["status", "--short"]);
   let entries = [];
@@ -37249,9 +37357,11 @@ async function collectWorkspaceSnapshot(cwd, runReadOnlyCmd) {
   } catch {
     entries = [];
   }
-  const modifiedFiles = dirty ? dirty.split("\n").slice(0, 15).map((line) => redactSecrets(stripControlChars(line))) : [];
+  const modifiedFiles = dirty ? dirty.split("\n").filter((line) => line.trim().length > 0 && !isExcludedGitStatusLine(line)).slice(0, 15).map((line) => redactSecrets(stripControlChars(line))) : [];
   return {
     cwd: stripControlChars(cwd),
+    cwd_provenance: cwdProvenance,
+    cwd_host_verified: cwdHostVerified,
     git_branch: redactSecrets(stripControlChars(branch)) || "not a git repo",
     modified_files: modifiedFiles,
     top_level_entries: entries
@@ -38052,6 +38162,16 @@ function createBtwServer(options = {}) {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const env = options.env ?? process.env;
   const getCwd = () => options.cwd ?? process.cwd();
+  const getCwdProvenance = () => {
+    if (options.cwd === void 0) {
+      return { rootProvenance: "inferred", rootHostVerified: false };
+    }
+    const rootProvenance = normalizeProvenance(options.cwdProvenance);
+    return {
+      rootProvenance,
+      rootHostVerified: isHostVerifiedProvenance(rootProvenance, options.cwdHostVerified)
+    };
+  };
   const askTimeoutMs = options.askTimeoutMs ?? DEFAULT_ASK_TIMEOUT_MS;
   const modelsTimeoutMs = options.modelsTimeoutMs ?? DEFAULT_MODELS_TIMEOUT_MS;
   const activeRequests = /* @__PURE__ */ new Map();
@@ -38504,7 +38624,7 @@ function createBtwServer(options = {}) {
       }
     },
     async () => {
-      const snapshot = await collectWorkspaceSnapshot(getCwd(), runReadOnlyCmd);
+      const snapshot = await collectWorkspaceSnapshot(getCwd(), runReadOnlyCmd, getCwdProvenance());
       return {
         content: [{ type: "text", text: JSON.stringify(snapshot, null, 2) }],
         structuredContent: { snapshot }

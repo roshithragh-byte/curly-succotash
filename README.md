@@ -83,3 +83,33 @@ Configure an API key for your chosen provider (`NVIDIA_API_KEY` / `NGC_API_KEY`,
 - **Optional Context & Snapshot:** Attach a manual snippet, read-only workspace snapshot (`cwd`, `git_branch`, `modified_files`), or bounded file excerpt with pre-send preview and best-effort secret redaction.
 - **Promote When Needed:** Optionally send a specific side-chat reply back to the main chat with **Send to main chat** (`[From Axiom]`).
 - **Minimize & Close:** Collapse the panel to its header bar or clear/close the ephemeral session.
+
+---
+
+## External Transmission & Privacy
+
+Local API-key storage does **not** mean local inference. Axiom has **no local-only inference mode** in this snapshot.
+
+1. **When transmission occurs:** Only when you invoke a provider-backed action (`btw_ask` chat request or live `btw_list_models` catalog fetch).
+2. **What leaves this machine (chat request JSON body):**
+   - `model`, `temperature`, `max_tokens`: selected model identifier and fixed generation parameters.
+   - `messages`: fixed read-only system instruction (+ selected preset/length directive), bounded & redacted side-chat history (`user`/`assistant`), explicitly **selected** context items inside `<untrusted_context>...</untrusted_context>` (manual snippets, workspace snapshots, file excerpts, or log snippets), and the redacted side question.
+   - **Headers:** `Authorization: Bearer <provider-key>` (for configured provider) and `X-Title: Axiom` (OpenRouter only). The API key is never placed in the JSON body.
+3. **Where it goes (HTTPS allowlist, `redirect: 'error'`):**
+   - **NVIDIA NIM:** `https://integrate.api.nvidia.com/v1` (`/models`, `/chat/completions`)
+   - **OpenRouter:** `https://openrouter.ai/api/v1` (`/models`, `/chat/completions`)
+   - **Hugging Face:** `https://router.huggingface.co/v1` (`/models`, `/chat/completions`)
+4. **What remains local:** Unselected repository files, unchecked manual context, excluded credential files (`.env*`, `*.key`, `*.pem`, `.git/config`, `.ssh/`, `credentials.json`, `secrets.json`, `service-account.json`, `.npmrc`, etc.) in both excerpts and `workspace_snapshot` (`top_level_entries` and `modified_files`), local `config.json` (`0600`), and the main Antigravity conversation history (unless you explicitly click **Send to main chat**).
+5. **Data minimization:** Explicit `item.selected === true` enforcement, best-effort pattern-based secret redaction, ANSI/control-character stripping, `<untrusted_context>` delimiter escaping, `16 KiB` / `200`-line file-excerpt cap, `32 KiB` total context cap, and bounded history/response caps.
+6. **User controls:** Choose provider and model (no silent failover across providers), toggle or remove individual context items, inspect the redacted pre-send preview, cancel in-flight requests, or clear/close the session. *(Configuring an API key or selecting a provider does not itself consent to transmitting any repository content; a separate mandatory per-request consent dialog is not implemented.)*
+7. **Third-party provider handling:** Retention, logging, training, deletion, and processing of transmitted data are governed strictly by the selected provider's policies and your account terms — **not** by Axiom's local storage settings. Axiom makes no zero-retention or no-training guarantee.
+
+---
+
+## Continuous Integration (CI)
+
+Workflow: `.github/workflows/ci.yml`
+
+- **Triggers:** Pull requests targeting `main`, pushes to `main`, and manual `workflow_dispatch`.
+- **Checks required before merge:** `npm ci` (Node.js 26, lockfile-only), `npm run typecheck`, full `npm test` (including Playwright mock-host suites), two consecutive `npm run build` runs compared by file inventory, byte size, and SHA-256, and existence/non-empty verification of `plugin/dist/server.cjs` and `plugin/dist/app.html`.
+- **Security scope:** `contents: read` only, no repository secrets or provider API keys, no artifact uploads, and **no deployment or release publishing**.

@@ -6,6 +6,13 @@ const TRUNCATION_MARKER = '\n[TRUNCATED: context budget reached]';
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder();
 
+const UNTRUSTED_CONTEXT_TAG_PREFIX = /<(?=\s*\/?\s*untrusted_context\b)/gi;
+
+export function escapeUntrustedContextDelimiters(input: string): string {
+  if (!input) return input;
+  return input.replace(UNTRUSTED_CONTEXT_TAG_PREFIX, '&lt;');
+}
+
 function utf8ByteLength(str: string): number {
   return utf8Encoder.encode(str).length;
 }
@@ -35,11 +42,13 @@ export function assembleContextBudget(
   for (const item of selected) {
     const cleaned = stripControlChars(item.content.trim());
     const { text: redacted, redactedCount } = redactSecretsWithReport(cleaned);
+    const safeBody = escapeUntrustedContextDelimiters(redacted);
     totalRedacted += redactedCount + (item.redactedCount ?? 0);
 
-    const header = `[Source: ${stripControlChars(item.label)} | Type: ${item.type}]\n`;
+    const safeLabel = escapeUntrustedContextDelimiters(stripControlChars(item.label));
+    const header = `[Source: ${safeLabel} | Type: ${item.type}]\n`;
     const separator = chunks.length > 0 ? '\n\n' : '';
-    const fullBlock = `${separator}${header}${redacted}`;
+    const fullBlock = `${separator}${header}${safeBody}`;
     const fullBytes = utf8ByteLength(fullBlock);
 
     if (usedBytes + fullBytes <= maxBytes) {
@@ -61,7 +70,7 @@ export function assembleContextBudget(
     const overhead = utf8ByteLength(`${separator}${header}`) + markerBytes;
     const remainingForBody = maxBytes - usedBytes - overhead;
     if (remainingForBody > 0) {
-      const partialBody = truncateUtf8(redacted, remainingForBody);
+      const partialBody = truncateUtf8(safeBody, remainingForBody);
       const partialBlock = `${separator}${header}${partialBody}${TRUNCATION_MARKER}`;
       const partialBytes = utf8ByteLength(partialBlock);
       chunks.push(partialBlock);

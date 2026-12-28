@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Test, Typecheck & Reproducible Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: plugin
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4 # Pin to verified commit SHA when updating online
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v4 # Pin to verified commit SHA when updating online
+        with:
+          node-version: '26'
+          cache: 'npm'
+          cache-dependency-path: plugin/package-lock.json
+
+      - name: Install dependencies (lockfile)
+        run: npm ci
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run automated test suite
+        run: |
+          test -x /usr/bin/google-chrome
+          npm test
+
+      - name: Build 1 & verify distribution artifacts
+        run: |
+          npm run build
+          test -s dist/server.cjs
+          test -s dist/app.html
+          BUILD_1_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/axiom-build-1.XXXXXX")"
+          echo "BUILD_1_DIR=${BUILD_1_DIR}" >> "${GITHUB_ENV}"
+          cp -r dist/. "${BUILD_1_DIR}/"
+          (
+            cd "${BUILD_1_DIR}"
+            find . -type f | sort | while IFS= read -r f; do
+              printf '%s  %s  %s\n' "$(stat -c '%s' "$f")" "$(sha256sum "$f" | awk '{print $1}')" "$f"
+            done
+          ) > "${BUILD_1_DIR}.manifest"
+
+      - name: Build 2 & verify byte-for-byte reproducibility
+        run: |
+          rm -rf dist
+          npm run build
+          test -s dist/server.cjs
+          test -s dist/app.html
+          BUILD_2_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/axiom-build-2.XXXXXX")"
+          trap 'rm -rf "${BUILD_1_DIR}" "${BUILD_1_DIR}.manifest" "${BUILD_2_DIR}" "${BUILD_2_DIR}.manifest"' EXIT
+          cp -r dist/. "${BUILD_2_DIR}/"
+          (
+            cd "${BUILD_2_DIR}"
+            find . -type f | sort | while IFS= read -r f; do
+              printf '%s  %s  %s\n' "$(stat -c '%s' "$f")" "$(sha256sum "$f" | awk '{print $1}')" "$f"
+            done
+          ) > "${BUILD_2_DIR}.manifest"
+          diff -u "${BUILD_1_DIR}.manifest" "${BUILD_2_DIR}.manifest"
+          echo "=== Verified distribution SHA-256 ==="
+          sha256sum dist/server.cjs dist/app.html

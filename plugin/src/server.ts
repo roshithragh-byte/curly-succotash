@@ -28,6 +28,11 @@ import { redactSecrets } from './config/redaction.ts';
 import { assembleContextBudget } from './context/budget.ts';
 import { PathSafetyError, readSafeFileExcerpt } from './context/path-safety.ts';
 import { collectWorkspaceSnapshot } from './context/snapshot.ts';
+import {
+  isHostVerifiedProvenance,
+  normalizeProvenance,
+  type WorkspaceRootProvenance,
+} from './context/provenance.ts';
 import type { ContextItem } from './context/types.ts';
 import { makeNormalizedError } from './providers/http.ts';
 import { FALLBACK_CHAT_MODELS, isChatModel } from './providers/nvidia.ts';
@@ -76,6 +81,8 @@ export interface BtwServerOptions {
   fetchImpl?: typeof fetch;
   appHtmlPath?: string;
   cwd?: string;
+  cwdProvenance?: WorkspaceRootProvenance;
+  cwdHostVerified?: boolean;
   env?: NodeJS.ProcessEnv;
   askTimeoutMs?: number;
   modelsTimeoutMs?: number;
@@ -219,6 +226,16 @@ export function createBtwServer(options: BtwServerOptions = {}): McpServer {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const env = options.env ?? process.env;
   const getCwd = () => options.cwd ?? process.cwd();
+  const getCwdProvenance = (): { rootProvenance: WorkspaceRootProvenance; rootHostVerified: boolean } => {
+    if (options.cwd === undefined) {
+      return { rootProvenance: 'inferred', rootHostVerified: false };
+    }
+    const rootProvenance = normalizeProvenance(options.cwdProvenance);
+    return {
+      rootProvenance,
+      rootHostVerified: isHostVerifiedProvenance(rootProvenance, options.cwdHostVerified),
+    };
+  };
   const askTimeoutMs = options.askTimeoutMs ?? DEFAULT_ASK_TIMEOUT_MS;
   const modelsTimeoutMs = options.modelsTimeoutMs ?? DEFAULT_MODELS_TIMEOUT_MS;
   const activeRequests = new Map<string, AbortController>();
@@ -722,7 +739,7 @@ server.registerTool(
     },
   },
   async () => {
-    const snapshot = await collectWorkspaceSnapshot(getCwd(), runReadOnlyCmd);
+    const snapshot = await collectWorkspaceSnapshot(getCwd(), runReadOnlyCmd, getCwdProvenance());
     return {
       content: [{ type: 'text', text: JSON.stringify(snapshot, null, 2) }],
       structuredContent: { snapshot },

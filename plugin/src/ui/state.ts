@@ -100,6 +100,27 @@ function nextId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+export const PROVIDER_DISCLOSURE_META: Readonly<
+  Record<ProviderId, { name: string; host: string }>
+> = {
+  nvidia: { name: 'NVIDIA NIM', host: 'integrate.api.nvidia.com' },
+  openrouter: { name: 'OpenRouter', host: 'openrouter.ai' },
+  huggingface: { name: 'Hugging Face', host: 'router.huggingface.co' },
+};
+
+export function formatExternalTransmissionNotice(
+  provider: ProviderId,
+  redactedCount: number
+): string {
+  const meta = PROVIDER_DISCLOSURE_META[provider] ?? PROVIDER_DISCLOSURE_META.nvidia;
+  const matchWord = redactedCount === 1 ? 'match' : 'matches';
+  return (
+    `External request: selected context, your question, and recent side-chat history are sent over HTTPS to ${meta.name} (${meta.host}). ` +
+    `Best-effort pattern-based redaction applied (${redactedCount} ${matchWord}); some secret formats may not be detected. ` +
+    `Review the redacted preview before sending. Retention, logging, and training are governed by the provider's policies, not Axiom's local storage.`
+  );
+}
+
 export function createBtwUiController(
   host: UiHostBridge,
   onChange: () => void = () => {}

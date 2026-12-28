@@ -502,3 +502,65 @@ test('Review CRITICAL C2 regression: assembleContextBudget excludes selected: un
   assert.equal(result.formattedText.includes('MUST_NOT_LEAK_WHEN_SELECTED_OMITTED'), false);
   assert.ok(result.formattedText.includes('SAFE_INCLUDED_CONTEXT'));
 });
+
+test('P1-01 regression: collectWorkspaceSnapshot excludes credential paths from modified_files without dropping normal files', async () => {
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'btw-p101-'));
+  try {
+    fs.writeFileSync(path.join(baseDir, 'README.md'), 'hi\n', 'utf8');
+    fs.writeFileSync(path.join(baseDir, '.env'), 'SECRET=1\n', 'utf8');
+    fs.writeFileSync(path.join(baseDir, 'server.key'), 'KEY\n', 'utf8');
+
+    const dirtyLines = [
+      // Trimmed leading space on first line (matches runReadOnlyCmd stdout.trim())
+      'M .env',
+      '?? .env.local',
+      ' M config/private.key',
+      'A  certs/server.pem',
+      'M  .git/config',
+      '?? .ssh/id_ed25519',
+      'M  credentials.json',
+      '?? secrets.json',
+      '?? service-account.json',
+      'M  .npmrc',
+      '?? "dir with spaces/.env.production"',
+      'R  .env -> notes/renamed.txt',
+      'R  notes/old.txt -> config/server.key',
+      // 3 extra excluded entries to ensure filtering happens before slice(0, 15)
+      '?? .env.staging',
+      '?? .env.dev',
+      '?? keys/app.p12',
+      // Ordinary modified files that must remain visible
+      ' M plugin/src/server.ts',
+      '?? plugin/src/ui/state.ts',
+      'R  old.ts -> src/new.ts',
+    ];
+
+    const snap = await collectWorkspaceSnapshot(baseDir, async (_cmd, args) => {
+      if (args.includes('rev-parse')) return 'publication/axiom-v1';
+      if (args.includes('status')) return dirtyLines.join('\n');
+      return '';
+    });
+
+    assert.deepEqual(Object.keys(snap).sort(), [
+      'cwd',
+      'cwd_host_verified',
+      'cwd_provenance',
+      'git_branch',
+      'modified_files',
+      'top_level_entries',
+    ]);
+    assert.equal(snap.cwd_provenance, 'unknown');
+    assert.equal(snap.cwd_host_verified, false);
+    assert.equal(snap.git_branch, 'publication/axiom-v1');
+    assert.deepEqual(snap.modified_files, [
+      ' M plugin/src/server.ts',
+      '?? plugin/src/ui/state.ts',
+      'R  old.ts -> src/new.ts',
+    ]);
+    assert.equal(snap.top_level_entries.includes('.env'), false);
+    assert.equal(snap.top_level_entries.includes('server.key'), false);
+    assert.ok(snap.top_level_entries.includes('README.md'));
+  } finally {
+    fs.rmSync(baseDir, { recursive: true, force: true });
+  }
+});

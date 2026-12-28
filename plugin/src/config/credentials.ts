@@ -78,12 +78,49 @@ function readConfigObject(dataDir: string, configPath: string): StoredConfigShap
     );
   }
 
-  const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0);
+  const MAX_CONFIG_BYTES = 64 * 1024;
+  const openFlags =
+    fs.constants.O_RDONLY |
+    (fs.constants.O_NOFOLLOW ?? 0) |
+    (fs.constants.O_NONBLOCK ?? 0);
   let fd: number | null = null;
   let raw = '';
   try {
     fd = fs.openSync(configPath, openFlags);
-    raw = fs.readFileSync(fd, 'utf8');
+    const fdStat = fs.fstatSync(fd);
+    if (!fdStat.isFile()) {
+      throw new CredentialConfigError(
+        'invalid_configuration',
+        'config.json must be a regular file.'
+      );
+    }
+    if (fdStat.dev !== fileStat.dev || fdStat.ino !== fileStat.ino) {
+      throw new CredentialConfigError(
+        'invalid_configuration',
+        'config.json changed while opening.'
+      );
+    }
+    if ((fdStat.mode & 0o077) !== 0) {
+      throw new CredentialConfigError(
+        'invalid_configuration',
+        'config.json has insecure permissions; expected 0600.'
+      );
+    }
+    const targetLen = MAX_CONFIG_BYTES + 1;
+    const buf = Buffer.alloc(targetLen);
+    let total = 0;
+    while (total < targetLen) {
+      const n = fs.readSync(fd, buf, total, targetLen - total, total);
+      if (n <= 0) break;
+      total += n;
+    }
+    if (total > MAX_CONFIG_BYTES) {
+      throw new CredentialConfigError(
+        'invalid_configuration',
+        'config.json exceeds maximum allowed size.'
+      );
+    }
+    raw = buf.subarray(0, total).toString('utf8');
   } catch (err) {
     if (err instanceof CredentialConfigError) throw err;
     throw new CredentialConfigError(
