@@ -1,0 +1,14 @@
+# Commit-Pinned Production Build 1
+branch=publication/axiom-v1
+commit_1=e3049186536f8f84919fd036194bcf0843b05cb0
+commit_2=e4e6fbb39e45ebc9202aa6ef432faa13b2ce839d
+command=cd plugin && npm run build
+start_time=2026-12-29T00:56:55+05:30
+end_time=2026-12-29T00:56:55+05:30
+exit_code=0
+---
+
+> plugin@1.0.0 build
+> node build.mjs
+
+Built dist/server.cjs and dist/app.html

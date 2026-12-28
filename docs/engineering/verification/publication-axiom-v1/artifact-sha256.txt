@@ -1,0 +1,23 @@
+# Commit-Pinned Build Artifact SHA-256 Comparison
+branch=publication/axiom-v1
+commit_1=e3049186536f8f84919fd036194bcf0843b05cb0
+commit_2=e4e6fbb39e45ebc9202aa6ef432faa13b2ce839d
+
+plugin/dist/server.cjs:
+  pre_build:  c342565909d5d241242f21f8acf556e800d92ffde4c1b6808b09ab9e94a53ecd  (1425403 bytes)
+  build_1:    c342565909d5d241242f21f8acf556e800d92ffde4c1b6808b09ab9e94a53ecd  (1425403 bytes)
+  build_2:    c342565909d5d241242f21f8acf556e800d92ffde4c1b6808b09ab9e94a53ecd  (1425403 bytes)
+  b1_eq_b2:   true
+  eq_commit1: true
+
+plugin/dist/app.html:
+  pre_build:  7c0e9571b11a30b609a72b28d9e36bb28c4323b7af5d1512eb0c1d62ebda15bf  (787127 bytes)
+  build_1:    7c0e9571b11a30b609a72b28d9e36bb28c4323b7af5d1512eb0c1d62ebda15bf  (787127 bytes)
+  build_2:    7c0e9571b11a30b609a72b28d9e36bb28c4323b7af5d1512eb0c1d62ebda15bf  (787127 bytes)
+  b1_eq_b2:   true
+  eq_commit1: true
+
+source_manifest_identical_after_build_1: true
+source_manifest_identical_after_build_2: true
+tracked_files_changed_after_build_1: none
+tracked_files_changed_after_build_2: none

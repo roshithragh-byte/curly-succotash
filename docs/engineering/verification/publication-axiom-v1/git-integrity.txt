@@ -1,0 +1,61 @@
+# Commit-Pinned Git Integrity & Whitespace Audit
+branch=publication/axiom-v1
+commit_1=e3049186536f8f84919fd036194bcf0843b05cb0
+commit_2=e4e6fbb39e45ebc9202aa6ef432faa13b2ce839d
+baseline=ff7f7cb8264f4d3bac1df2d70e3def922bef1e80
+
+=== git diff --check ===
+exit_code=0
+
+=== git diff-tree --check baseline..commit_1 (product) ===
+exit_code=0
+
+=== git diff-tree --check commit_1..commit_2 (docs) ===
+docs/engineering/PHASE_1_INTEGRATION_REVIEW.md:3: trailing whitespace.
++**Date:** 2026-12-05  
+docs/engineering/PHASE_1_INTEGRATION_REVIEW.md:4: trailing whitespace.
++**Reviewer:** Principal Engineer / QA Lead (Antigravity)  
+docs/engineering/PHASE_1_INTEGRATION_REVIEW.md:5: trailing whitespace.
++**Branch:** `docs/phase-0-baseline-review` (uncommitted Phase 1 working tree)  
+docs/engineering/PHASE_2_EVIDENCE.md:3: trailing whitespace.
++**Date:** 2026-12-05  
+docs/engineering/PHASE_2_EVIDENCE.md:4: trailing whitespace.
++**Phase:** Phase 2 — Context Intelligence and Privacy Controls  
+docs/engineering/PHASE_3_EVIDENCE.md:3: trailing whitespace.
++**Date:** 2026-12-05  
+docs/engineering/PHASE_3_EVIDENCE.md:4: trailing whitespace.
++**Phase:** Phase 3 — Provider Architecture and Integrations  
+docs/engineering/PHASE_4_EVIDENCE.md:3: trailing whitespace.
++**Date:** 2026-12-06  
+docs/engineering/PHASE_4_EVIDENCE.md:4: trailing whitespace.
++**Phase:** Phase 4 — Small, High-Value UX Improvements  
+docs/engineering/PHASE_5_EVALUATION_REPORT.md:3: trailing whitespace.
++**Date:** 2026-12-06  
+docs/engineering/PHASE_5_EVALUATION_REPORT.md:4: trailing whitespace.
++**Phase:** Phase 5 — Independent Evaluation and Antigravity Runtime QA  
+docs/engineering/PHASE_5_EVALUATION_REPORT.md:109: trailing whitespace.
++**Date:** 2026-12-06  
+docs/engineering/PHASE_5_EVALUATION_REPORT.md:234: new blank line at EOF.
+docs/engineering/PHASE_5_P0_P1_REMEDIATION_REPORT.md:3: trailing whitespace.
++**Date:** 2026-12-28  
+docs/engineering/PHASE_5_P0_P1_REMEDIATION_REPORT.md:4: trailing whitespace.
++**Branch:** `docs/phase-0-baseline-review`  
+docs/engineering/PHASE_5_P0_P1_REMEDIATION_REPORT.md:5: trailing whitespace.
++**HEAD:** `ff7f7cb` (uncommitted local working tree; no commits or pushes)  
+docs/engineering/PHASE_5_P0_P1_REMEDIATION_REPORT.md:212: new blank line at EOF.
+exit_code=2
+
+=== file counts ===
+commit_1_files=43
+commit_2_files=6
+combined_unique=49
+
+=== refs ===
+ff7f7cb8264f4d3bac1df2d70e3def922bef1e80 refs/heads/docs/phase-0-baseline-review
+958a45968299b4e10a6b6c8f2a7596e10a4ac95c refs/heads/evidence/axiom-project-intelligence
+11bd0029f4795b7ef6590e289f2580e0109da1e4 refs/heads/main
+e4e6fbb39e45ebc9202aa6ef432faa13b2ce839d refs/heads/publication/axiom-v1
+11bd0029f4795b7ef6590e289f2580e0109da1e4 refs/remotes/origin/HEAD
+ff7f7cb8264f4d3bac1df2d70e3def922bef1e80 refs/remotes/origin/docs/phase-0-baseline-review
+958a45968299b4e10a6b6c8f2a7596e10a4ac95c refs/remotes/origin/evidence/axiom-project-intelligence
+11bd0029f4795b7ef6590e289f2580e0109da1e4 refs/remotes/origin/main

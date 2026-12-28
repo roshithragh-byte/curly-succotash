@@ -1,0 +1,78 @@
+# Commit-Pinned Full Test Suite
+branch=publication/axiom-v1
+commit_1=e3049186536f8f84919fd036194bcf0843b05cb0
+commit_2=e4e6fbb39e45ebc9202aa6ef432faa13b2ce839d
+command=cd plugin && npm test
+start_time=2026-12-29T00:56:35+05:30
+end_time=2026-12-29T00:56:42+05:30
+exit_code=0
+---
+
+> plugin@1.0.0 test
+> node --test test/**/*.test.ts
+
+✔ MCP server exposes isolated app-only tools and ui://btw/app.html resource (47.410708ms)
+✔ open_btw and btw_set_key report hasApiKey accurately (9.810314ms)
+✔ btw_list_models filters live models and falls back on fetch failure (35.889353ms)
+✔ btw_ask handles missing key, successful chat, HTTP errors, and network errors (15.311981ms)
+✔ btw_workspace_snapshot returns read-only workspace metadata (17.186664ms)
+✔ Review CRITICAL C4 regression: btw_workspace_snapshot disables core.fsmonitor, core.hooksPath, and optional locks (97.6967ms)
+✔ AC-P1B-01: btw_ask aborts hung fetch at configured timeout and returns normalized timeout error (72.727024ms)
+✔ AC-P1B-02: btw_cancel aborts in-flight btw_ask and returns cancelled (7.279212ms)
+✔ AC-P1B-02: MCP SDK notifications/cancelled aborts in-flight fetch via extra.signal (25.89007ms)
+✔ AC-P1B-03: btw_cancel on unknown or completed requestId is a safe no-op (30.827476ms)
+✔ AC-P1B-04: boundHistory caps turns and bytes; oversized question/context rejected before fetch (2.991078ms)
+✔ AC-P1B-05: normalizes HTTP 401/403/5xx, malformed JSON, and empty choices (4.117472ms)
+✔ concurrency race: reusing requestId supersedes first without breaking second cancellation (18.228916ms)
+✔ Review CRITICAL C3 & C5 regressions: btw_ask caps contextItems/history, blocks redirects, and bounds response bytes (5.702326ms)
+✔ AC-P3-01: ProviderRegistry exposes nvidia, openrouter, and huggingface equally and rejects unknown (4.15591ms)
+✔ AC-P3-02 & AC-P3-03: OpenRouter preserves model IDs, metadata, and usage while NVIDIA NIM remains intact (62.598995ms)
+✔ AC-P3-04: Hugging Face filters non-chat tasks and fails explicitly with unsupported_capability (2.196996ms)
+✔ AC-P3-05: no silent provider switching on missing key or failure, and per-provider keys persist safely (36.496203ms)
+✔ AC-P3-06: validateProviderEndpoint blocks HTTP, credentials, private/loopback IPs, and non-allowlisted hosts (7.622276ms)
+✔ Playwright browser QA (mock split-screen host): dist/app.html coexists with primary pane, resizes cleanly, and handles interactions (1899.777403ms)
+✔ Axiom UI refinement QA: 320/360/390/420px responsiveness, code block scroll isolation, popover bounds, context browser, reduced motion, and error/loading mutual exclusion (1584.4813ms)
+✔ Review CRITICAL C1/C6/C7/C8 regressions: XSS-safe loading card, git status prefix parsing, stale loadModels guard, and key input clear on provider switch (2303.62718ms)
+✔ AC-P1D-01 & AC-P1D-03: promotion shows Sent only after sendMessage resolves, prevents duplicates, and preserves answer on failure (3.396921ms)
+✔ AC-P1D-02: timeout and recoverable errors clear isSending, preserve history, and support retry (0.914147ms)
+✔ AC-P1D-02: cancellation deduplicates clicks, ignores stale btw_ask response, and handles not_found (1.459436ms)
+✔ AC-P1D-02: clearSession invalidates in-flight request so stale response does not resurrect history (0.428979ms)
+✔ P1R-01: saveApiKey surfaces validation errors and clears them on success (0.482674ms)
+✔ P1R-02 & P1R-04: shared MAX_HISTORY_TURNS matches across modules and failed prompt is preserved (0.294293ms)
+✔ AC-P4-01: prompt presets and answer length default to quick/concise and propagate to btw_ask and buildChatMessages (1.490356ms)
+✔ AC-P4-02 & AC-P4-03: favorites/recents ordering, evidence-only capability badges, and usage/latency metadata (1.016961ms)
+✔ P0 regression: unchecked manual context is never transmitted via params.context fallback (0.942227ms)
+✔ P0 regression: retry after failure does not transmit unchecked manual context (0.630821ms)
+✔ P1 regression: transport exception records activeProvider and retry reuses it (0.375223ms)
+✔ AC-P2-01: typed context preview shows source labels and unselected items are never transmitted (3.450651ms)
+✔ AC-P2-02: redacts expanded secret patterns and strips ANSI control characters (0.40742ms)
+✔ AC-P2-03: path safety rejects traversal, escaping symlinks, credential files, and binary files (31.356163ms)
+✔ AC-P2-04: assembleContextBudget truncates deterministically within UTF-8 byte budget (0.930497ms)
+✔ Phase 5 regression: btw_ask redacts mixed manual and snapshot contextItems in serialized outbound request body (47.187055ms)
+✔ F-01 regression: createBtwUiController -> btw_ask -> fetchImpl excludes unchecked manual context and includes selected context in serialized HTTP body (6.647859ms)
+✔ F-02 regression: lastFailedRequest and retry never reintroduce unchecked, removed, historical, or ambiguous context into serialized HTTP body (10.255883ms)
+✔ Review CRITICAL C2 regression: assembleContextBudget excludes selected: undefined (fail-closed) (0.197822ms)
+✔ AC-P1C-01: atomic write enforces 0o600 on new and existing config.json and cleans up temp files (4.114938ms)
+✔ AC-P1C-02: symlinked dataDir and symlinked config.json both fail closed without touching targets (0.913688ms)
+✔ AC-P1C-03: malformed config.json fails closed with invalid_configuration without overwriting (32.919669ms)
+✔ AC-P1C-04: btw_set_key rejects invalid keys and btw_ask redacts secrets in upstream errors (40.948208ms)
+✔ P1R-05 & P1R-03: readStoredNvidiaApiKey rejects 0o644 without mutating permissions and open_btw surfaces safe configError (7.853844ms)
+✔ P1 regression: writeStoredProviderApiKey fails closed on malformed or insecure config and preserves other provider keys (1.421646ms)
+✔ AC-P1C-05: renderSafeMarkdown escapes HTML and blocks XSS payloads (2.391964ms)
+✔ AC-P1C-05: renderSafeMarkdown blocks unsafe link schemes and image tags while allowing https links (0.546313ms)
+✔ AC-P1C-05: renderSafeMarkdown handles code blocks, inline code, and unclosed fences safely (0.36187ms)
+✔ isChatModel keeps chat models and filters non-chat utility patterns (1.174859ms)
+✔ FALLBACK_CHAT_MODELS contains non-empty baseline model IDs (0.254963ms)
+✔ AC-P1C-04: redactSecrets scrubs common API keys, bearer tokens, and private keys (2.960974ms)
+✔ AC-P1C-04: redactSecrets preserves normal code, URLs, and git SHAs untouched (0.239397ms)
+✔ Phase 5 regression: documents pattern-based redaction limitations (case-variants and custom formats) (0.496198ms)
+✔ Review CRITICAL C3 regression: redactPrivateKeyBlocks handles repeated unclosed headers without ReDoS (101.765019ms)
+✔ AC-P1C-06: workspace context stays structurally isolated in user-role message (3.236034ms)
+ℹ tests 57
+ℹ suites 0
+ℹ pass 57
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6365.416918

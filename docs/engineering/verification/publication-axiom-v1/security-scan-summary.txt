@@ -1,0 +1,25 @@
+# Commit-Pinned Security & Privacy Scan Summary (49 Committed Files)
+branch=publication/axiom-v1
+commit_1=e3049186536f8f84919fd036194bcf0843b05cb0
+commit_2=e4e6fbb39e45ebc9202aa6ef432faa13b2ce839d
+files_scanned=49
+
+## 1. Secret-pattern matches (values redacted)
+- docs/engineering/PHASE_5_P0_P1_REMEDIATION_REPORT.md: 1 match(es) — Informational (documented synthetic QA marker)
+- plugin/test/ui/browser-layout.test.ts: 4 match(es) — Informational (synthetic test fixture)
+- plugin/test/ui/state.test.ts: 1 match(es) — Informational (synthetic test fixture)
+- plugin/test/unit/context.test.ts: 8 match(es) — Informational (synthetic test fixture)
+- plugin/test/unit/credentials.test.ts: 9 match(es) — Informational (synthetic test fixture)
+- plugin/test/unit/redaction.test.ts: 6 match(es) — Informational (synthetic test fixture)
+- plugin/test/unit/trust-boundary.test.ts: 1 match(es) — Informational (synthetic test fixture)
+
+## 2. Privacy / local-path / UUID matches (non-dist & dist)
+- NONE (0 matches across 48 scanned files; lockfile excluded from email/URL noise)
+
+## 3. Diagnostic / sensitive filename check
+- plugin/tsconfig.json (note: plugin/tsconfig.json is TypeScript config, not credentials)
+
+## 4. Overall finding
+- Real credentials detected: 0
+- High/Critical security findings: 0
+- Local home paths / usernames / conversation IDs detected: 0
